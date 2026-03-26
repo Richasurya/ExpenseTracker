@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Expense Tracker</title>
+
+<!-- Chart.js -->
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+<style>
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+  font-family: "Segoe UI", sans-serif;
+}
+
+:root {
+  --bg: #020617;
+  --card: #0f172a;
+  --text: #e2e8f0;
+}
+
+.light {
+  --bg: #f8fafc;
+  --card: #ffffff;
+  --text: #0f172a;
+}
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  display: flex;
+  justify-content: center;
+  padding: 40px;
+}
+
+.container {
+  width: 420px;
+  background: var(--card);
+  padding: 25px;
+  border-radius: 16px;
+  border: 1px solid #1e293b;
+  box-shadow: 0 10px 25px rgba(0,0,0,0.4);
+}
+
+h2 {
+  text-align: center;
+  margin-bottom: 15px;
+  color: #3b82f6;
+}
+
+#themeToggle {
+  width: 100%;
+  margin-bottom: 10px;
+  padding: 8px;
+  border: none;
+  border-radius: 8px;
+  background: #3b82f6;
+  color: white;
+  cursor: pointer;
+}
+
+.balance {
+  text-align: center;
+  margin: 15px 0;
+}
+
+.summary {
+  display: flex;
+  gap: 10px;
+  margin-bottom: 15px;
+}
+
+.summary div {
+  flex: 1;
+  padding: 10px;
+  border-radius: 10px;
+  text-align: center;
+}
+
+.income {
+  background: rgba(34,197,94,0.2);
+  color: #22c55e;
+}
+
+.expense {
+  background: rgba(239,68,68,0.2);
+  color: #ef4444;
+}
+
+form input, form select {
+  width: 100%;
+  margin: 6px 0;
+  padding: 10px;
+  border-radius: 8px;
+  border: 1px solid #334155;
+  background: transparent;
+  color: var(--text);
+}
+
+form button {
+  width: 100%;
+  margin-top: 8px;
+  padding: 10px;
+  border: none;
+  border-radius: 8px;
+  background: linear-gradient(90deg, #3b82f6, #38bdf8);
+  color: white;
+  cursor: pointer;
+}
+
+.filters {
+  display: flex;
+  gap: 6px;
+  margin: 10px 0;
+}
+
+.filters button {
+  flex: 1;
+  padding: 6px;
+  border: none;
+  border-radius: 6px;
+  background: #1e293b;
+  color: white;
+  cursor: pointer;
+}
+
+ul {
+  list-style: none;
+  margin-top: 10px;
+}
+
+li {
+  display: flex;
+  justify-content: space-between;
+  background: #020617;
+  padding: 10px;
+  margin: 5px 0;
+  border-radius: 8px;
+}
+
+.plus { border-left: 5px solid #22c55e; }
+.minus { border-left: 5px solid #ef4444; }
+
+.delete {
+  cursor: pointer;
+  color: red;
+}
+</style>
+</head>
+
+<body>
+
+<div class="container">
+  <h2>Expense Tracker</h2>
+
+  <button id="themeToggle">🌙 Toggle Mode</button>
+
+  <div class="balance">
+    <h3>Balance</h3>
+    <h1 id="balance">₹0</h1>
+  </div>
+
+  <div class="summary">
+    <div class="income">Income <p id="income">₹0</p></div>
+    <div class="expense">Expense <p id="expense">₹0</p></div>
+  </div>
+
+  <form id="form">
+    <input type="text" id="text" placeholder="Description" required>
+    <input type="number" id="amount" placeholder="Amount" required>
+
+    <select id="type">
+      <option value="income">Income</option>
+      <option value="expense">Expense</option>
+    </select>
+
+    <select id="category">
+      <option>Food</option>
+      <option>Travel</option>
+      <option>Shopping</option>
+      <option>Bills</option>
+      <option>Other</option>
+    </select>
+
+    <button>Add</button>
+  </form>
+
+  <div class="filters">
+    <button onclick="filterData('all')">All</button>
+    <button onclick="filterData('income')">Income</button>
+    <button onclick="filterData('expense')">Expense</button>
+  </div>
+
+  <ul id="list"></ul>
+
+  <canvas id="expenseChart"></canvas>
+</div>
+
+<script>
+let transactions = JSON.parse(localStorage.getItem("transactions")) || [];
+let currentFilter = "all";
+let chart;
+
+// Theme
+if (localStorage.getItem("theme") === "light") {
+  document.body.classList.add("light");
+}
+
+document.getElementById("themeToggle").onclick = () => {
+  document.body.classList.toggle("light");
+  localStorage.setItem("theme",
+    document.body.classList.contains("light") ? "light" : "dark"
+  );
+};
+
+// Add
+document.getElementById("form").addEventListener("submit", function(e) {
+  e.preventDefault();
+
+  const transaction = {
+    id: Date.now(),
+    text: text.value,
+    amount: +amount.value,
+    type: type.value,
+    category: category.value
+  };
+
+  transactions.push(transaction);
+  localStorage.setItem("transactions", JSON.stringify(transactions));
+  render();
+
+  this.reset();
+});
+
+// Delete
+function deleteTransaction(id) {
+  transactions = transactions.filter(t => t.id !== id);
+  localStorage.setItem("transactions", JSON.stringify(transactions));
+  render();
+}
+
+// Filter
+function filterData(type) {
+  currentFilter = type;
+  render();
+}
+
+// Render
+function render() {
+  const list = document.getElementById("list");
+  list.innerHTML = "";
+
+  let income = 0, expense = 0;
+
+  let filtered = transactions.filter(t =>
+    currentFilter === "all" ? true : t.type === currentFilter
+  );
+
+  filtered.forEach(t => {
+    const li = document.createElement("li");
+    li.classList.add(t.type === "income" ? "plus" : "minus");
+
+    li.innerHTML = `
+      ${t.text} (${t.category}) ₹${t.amount}
+      <span class="delete" onclick="deleteTransaction(${t.id})">x</span>
+    `;
+
+    list.appendChild(li);
+  });
+
+  transactions.forEach(t => {
+    if (t.type === "income") income += t.amount;
+    else expense += t.amount;
+  });
+
+  document.getElementById("income").innerText = "₹" + income;
+  document.getElementById("expense").innerText = "₹" + expense;
+  document.getElementById("balance").innerText = "₹" + (income - expense);
+
+  updateChart();
+}
+
+// Chart
+function updateChart() {
+  const ctx = document.getElementById("expenseChart");
+
+  let dataMap = {};
+
+  transactions.filter(t => t.type === "expense").forEach(t => {
+    dataMap[t.category] = (dataMap[t.category] || 0) + t.amount;
+  });
+
+  if (chart) chart.destroy();
+
+  chart = new Chart(ctx, {
+    type: "pie",
+    data: {
+      labels: Object.keys(dataMap),
+      datasets: [{
+        data: Object.values(dataMap),
+        backgroundColor: [
+          "#3b82f6", "#22c55e", "#f59e0b", "#ef4444", "#a855f7"
+        ]
+      }]
+    }
+  });
+}
+
+render();
+</script>
+
+</body>
+</html>
